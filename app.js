@@ -482,10 +482,36 @@ function getWindowCountdownText(startIso, startHHMM, endIso, endHHMM) {
   return 'Exam Window Closed';
 }
 
+let lastWindowStates = { adm: '', course: '', enroll: '' };
+
+function getFirstPostedCourseSchedule() {
+  for (const c of COURSES) {
+    const custom = state.customExams?.[c.code];
+    if (custom?.posted) return custom;
+  }
+  return state.courseApp?.examPosted ? state.courseApp : null;
+}
+
 function updateDashboardCountdowns() {
-  if (state.view !== 'dashboard') return;
   const ex = state.admissionExam;
   const ca = state.courseApp;
+  const en = state.enrollment;
+  const courseSched = getFirstPostedCourseSchedule();
+
+  const curAdm = ex.posted ? getExamWindowState(ex.startIso, ex.startTimeHHMM, ex.endIso, ex.endTimeHHMM) : 'unposted';
+  const curCourse = courseSched ? getExamWindowState(courseSched.startIso, courseSched.startTimeHHMM, courseSched.endIso, courseSched.endTimeHHMM) : 'unposted';
+  const curEnroll = en.datePosted ? getEnrollmentWindowState(en.startIso, en.endIso) : 'unposted';
+
+  const activeDept = ensureDeptExam(ca.code);
+  const inLiveExam = (state.view === 'admission-exam' && ex.started && !ex.attempted) || (state.view === 'course-exam' && activeDept.started && !activeDept.attempted);
+  if (!inLiveExam && lastWindowStates.adm && (lastWindowStates.adm !== curAdm || lastWindowStates.course !== curCourse || lastWindowStates.enroll !== curEnroll)) {
+    lastWindowStates = { adm: curAdm, course: curCourse, enroll: curEnroll };
+    render();
+    return;
+  }
+  lastWindowStates = { adm: curAdm, course: curCourse, enroll: curEnroll };
+
+  if (state.view !== 'dashboard') return;
   const admEl = document.getElementById('admExamCountdown');
   if (admEl && ex.posted && !ex.attempted) {
     admEl.textContent = getWindowCountdownText(ex.startIso, ex.startTimeHHMM, ex.endIso, ex.endTimeHHMM);
@@ -497,18 +523,13 @@ function updateDashboardCountdowns() {
   if (ex.posted && !ex.attempted) {
     updateBigCountdownDom('heroAdmCd', ex.startIso, ex.startTimeHHMM, ex.endIso, ex.endTimeHHMM);
   }
-  const courseEl = document.getElementById('courseExamCountdown');
-  if (courseEl && ca.examPosted && !ca.attempted) {
-    courseEl.textContent = getWindowCountdownText(ca.startIso, ca.startTimeHHMM, ca.endIso, ca.endTimeHHMM);
+  if (courseSched) {
+    const courseEl = document.getElementById('courseExamCountdown');
+    if (courseEl) courseEl.textContent = getWindowCountdownText(courseSched.startIso, courseSched.startTimeHHMM, courseSched.endIso, courseSched.endTimeHHMM);
+    updateBigCountdownDom('heroCourseCd', courseSched.startIso, courseSched.startTimeHHMM, courseSched.endIso, courseSched.endTimeHHMM);
+    const courseHeroEl = document.getElementById('heroCourseCountdown');
+    if (courseHeroEl) courseHeroEl.textContent = getWindowCountdownText(courseSched.startIso, courseSched.startTimeHHMM, courseSched.endIso, courseSched.endTimeHHMM);
   }
-  if (ca.examPosted && !ca.attempted) {
-    updateBigCountdownDom('heroCourseCd', ca.startIso, ca.startTimeHHMM, ca.endIso, ca.endTimeHHMM);
-  }
-  const courseHeroEl = document.getElementById('heroCourseCountdown');
-  if (courseHeroEl && ca.examPosted && !ca.attempted) {
-    courseHeroEl.textContent = getWindowCountdownText(ca.startIso, ca.startTimeHHMM, ca.endIso, ca.endTimeHHMM);
-  }
-  const en = state.enrollment;
   if (en?.datePosted && !en.confirmed && en.startIso) {
     updateBigCountdownDom('heroEnrollCd', en.startIso, '00:00', en.endIso || en.startIso, '23:59');
     const enHeroEl = document.getElementById('heroEnrollCountdown');
@@ -1534,11 +1555,12 @@ function renderDashboard() {
     primaryBtn = `<span class="dash-item warn" style="padding:8px 14px;font-weight:700;">Waiting for Approval</span>`;
   }
 
+  const courseSched = getFirstPostedCourseSchedule();
   let heroCountdownHtml = '';
   if (hasPassedAnyCourse && en.datePosted && !en.confirmed && en.startIso) {
     heroCountdownHtml = renderBigCountdown('heroEnrollCd', en.startIso, '00:00', en.endIso || en.startIso, '23:59');
-  } else if (ca.submitted && ca.examPosted && !ca.attempted) {
-    heroCountdownHtml = renderBigCountdown('heroCourseCd', ca.startIso, ca.startTimeHHMM, ca.endIso, ca.endTimeHHMM);
+  } else if (ex.passed === true && courseSched && !en.confirmed) {
+    heroCountdownHtml = renderBigCountdown('heroCourseCd', courseSched.startIso, courseSched.startTimeHHMM, courseSched.endIso, courseSched.endTimeHHMM);
   } else if (ad.status === 'approved' && ex.posted && !ex.attempted) {
     heroCountdownHtml = renderBigCountdown('heroAdmCd', ex.startIso, ex.startTimeHHMM, ex.endIso, ex.endTimeHHMM);
   }
@@ -3186,9 +3208,32 @@ function attachHandlers() {
       showToast('Pass the Admission Examination first to take course exams.');
       return;
     }
+    const deptEx = ensureDeptExam(code);
+    const customDept = state.customExams?.[code];
+    const deptPosted = Boolean(customDept?.posted || (state.courseApp.examPosted && state.courseApp.code === code));
+    const sIso = customDept?.startIso || state.courseApp.startIso;
+    const eIso = customDept?.endIso || state.courseApp.endIso;
+    const sT = customDept?.startTimeHHMM || state.courseApp.startTimeHHMM || '00:00';
+    const eT = customDept?.endTimeHHMM || state.courseApp.endTimeHHMM || '23:59';
+    const winState = deptPosted ? getExamWindowState(sIso, sT, eIso, eT) : 'unposted';
+
+    if (!deptEx.attempted) {
+      if (state.enrollment.confirmed) {
+        showToast(`Already enrolled in ${getCourse().name}. Course changes and additional exams are locked.`);
+        return;
+      }
+      if (!deptPosted || winState === 'upcoming') {
+        showToast('Course Examination is not open yet.');
+        return;
+      }
+      if (winState === 'closed') {
+        showToast('Course Examination deadline has passed and the window is now closed.');
+        return;
+      }
+    }
+
     state.courseApp.code = code;
     state.courseApp.submitted = true;
-    const customDept = state.customExams?.[code];
     if (customDept?.posted) {
       state.courseApp.examPosted = true;
       state.courseApp.startIso = customDept.startIso;

@@ -1359,11 +1359,11 @@ function renderAnnouncementsAdmin(state) {
           </div>
         </div>
         <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary" id="btnPostCourseExam">
-            Post / Update Course Examination
+          <button type="button" class="btn btn-primary" id="btnPostAllCourseExams">
+            Post Schedule for All 6 Courses →
           </button>
-          <button type="button" class="btn btn-outline" id="btnPostAllCourseExams">
-            Open All 6 Course Exams
+          <button type="button" class="btn btn-outline" id="btnPostCourseExam">
+            Post Selected Course Only
           </button>
         </div>
       </div>
@@ -1930,10 +1930,24 @@ function attachAdminHandlers(state) {
         state.admissionExam.scheduleDate = schedText;
         state.admissionExam.posted = true;
       } else {
-        saved.posted = true;
-        saved.scheduleDate = schedText;
-        if (!state.courseApp.submitted || state.courseApp.code === examBuilderTarget) {
-          state.courseApp.code = examBuilderTarget;
+        const applyAll = document.getElementById('chkPostAllCourses')?.checked !== false;
+        const targets = applyAll ? Object.keys(COURSES) : [examBuilderTarget];
+        targets.forEach((code) => {
+          state.customExams[code] = {
+            ...(state.customExams[code] || {}),
+            title: state.customExams[code]?.title || `${COURSES[code]} Examination`,
+            passingScore: state.customExams[code]?.passingScore ?? 75,
+            questions: state.customExams[code]?.questions?.length ? state.customExams[code].questions : getCourseQuestions50(code),
+            saved: true,
+            posted: true,
+            startIso: saved.startIso,
+            endIso: saved.endIso,
+            startTimeHHMM: saved.startTimeHHMM,
+            endTimeHHMM: saved.endTimeHHMM,
+            scheduleDate: schedText
+          };
+        });
+        if (!state.courseApp.submitted || targets.includes(state.courseApp.code)) {
           state.courseApp.startIso = saved.startIso;
           state.courseApp.endIso = saved.endIso;
           state.courseApp.startTimeHHMM = saved.startTimeHHMM;
@@ -2120,6 +2134,13 @@ function renderPostExamModal(state) {
             <strong>Post Now:</strong> The examination will be published immediately and accessible on the Student Dashboard right away.
           </div>
         `}
+
+        ${examBuilderTarget !== 'admission' ? `
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;font-weight:600;color:var(--green-dark);margin-bottom:14px;cursor:pointer;">
+            <input type="checkbox" id="chkPostAllCourses" checked style="width:auto;" />
+            <span>Apply this live schedule to all 6 courses (eligible Admission-passed students can take any course)</span>
+          </label>
+        ` : ''}
 
         <div style="display:flex;justify-content:flex-end;gap:10px;">
           <button type="button" class="btn btn-primary" id="btnPostCustomExam">
