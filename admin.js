@@ -638,7 +638,6 @@ function renderOverview(state) {
         </div>
         ${heroCountdown}
       </div>
-      <a href="./index.html" class="btn btn-primary" style="text-decoration:none;">Open Student Website →</a>
     </div>
 
     <div class="dash-stats" style="margin-bottom:20px;">
@@ -2346,9 +2345,6 @@ function render() {
             <span style="display:inline-flex;align-items:center;gap:10px;">${adminIcon('announce')} Post Announcement</span>
           </button>
         </nav>
-        <div class="sidebar-footer" style="display:flex;flex-direction:column;gap:8px;">
-          <a href="./index.html" class="sidebar-logout" style="display:block;text-align:center;text-decoration:none;">Student Website →</a>
-        </div>
       </aside>
 
       <div class="portal-main">
@@ -2359,7 +2355,6 @@ function render() {
           <div class="portal-topbar-right" style="display:flex;align-items:center;gap:10px;">
             <span class="sync-pill"><span class="sync-dot"></span>Live Synced</span>
             <button type="button" class="btn btn-outline btn-sm" id="btnAdminRefresh">↻ Refresh</button>
-            <a href="./index.html" class="btn btn-outline btn-sm" style="text-decoration:none;">Student Website →</a>
           </div>
         </header>
 
